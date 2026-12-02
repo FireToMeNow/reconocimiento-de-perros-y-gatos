@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,6 +14,21 @@
         font-weight: bold;
         font-size: 6rem;
         text-align: center;
+      }
+
+      #sugerencias {
+        text-align: left;
+      }
+
+      #sugerencias ul {
+        columns: 2;
+        padding-left: 1.5rem;
+      }
+
+      @media (max-width: 400px) {
+        #sugerencias ul {
+          columns: 1;
+        }
       }
     </style>
   </head>
@@ -38,7 +53,15 @@
             <button class="btn btn-primary mb-2" id="cambiar-camara" onclick="cambiarCamara();">Cambiar camara</button>
             <canvas id="canvas" width="400" height="400" style="max-width: 100%;"></canvas>
             <canvas id="otrocanvas" width="150" height="150" style="display: none"></canvas>
-            <div id="resultado"></div>            
+            <div id="resultado"></div>
+            <section id="sugerencias" class="mt-3" aria-live="polite">
+              <h2 class="h5" id="titulo-sugerencias">Nombres sugeridos</h2>
+              <p id="estado-sugerencias">Cuando la cámara detecte un perro o un gato, aparecerán cinco ideas variadas.</p>
+              <ul id="lista-sugerencias"></ul>
+              <button class="btn btn-outline-primary mb-2" id="nuevas-sugerencias" type="button" disabled>
+                Otras sugerencias
+              </button>
+            </section>
           </div>
         </div>
       </div>
@@ -72,6 +95,72 @@
     var facingMode = "user";
 
     var modelo = null;
+    var especieActual = null;
+    var nombresUtilizados = {};
+
+    var nombresPorEspecie = {
+      Gato: {
+        "Clásicos": ["Luna", "Milo", "Nala", "Simba", "Cleo", "Oliver", "Misha", "Felix", "Tom", "Salem"],
+        "Tiernos": ["Mochi", "Nube", "Miel", "Pompón", "Bubu", "Pelusa", "Mimi", "Pip", "Dulce", "Chai"],
+        "Graciosos": ["Don Bigotes", "Miau", "Croqueta", "Gatástrofe", "Señor Ronrón", "Michifú", "Gatubela", "Purrito", "Miauricio", "Gato Gatsby"],
+        "Originales": ["Kumo", "Yuki", "Zuri", "Taro", "Onyx", "Pixel", "Suki", "Indigo", "Cosmo", "Asha"],
+        "Cortos y fáciles de llamar": ["Sol", "Kai", "Noa", "Teo", "Luz", "Leo", "Uma", "Mia", "Bo", "Kim"],
+        "Comida o naturaleza": ["Trufa", "Oliva", "Kiwi", "Canela", "Maple", "Coco", "Nori", "Loto", "Mora", "Jengibre"]
+      },
+      Perro: {
+        "Clásicos": ["Max", "Bella", "Rocky", "Toby", "Lola", "Rex", "Daisy", "Bruno", "Chispa", "Bobby"],
+        "Tiernos": ["Mochi", "Nube", "Miel", "Pompón", "Bubu", "Pelusa", "Pip", "Dulce", "Chai", "Osito"],
+        "Graciosos": ["Don Croquetas", "Firulais", "Waffles", "Patas", "Bark Obama", "Churro", "Señor Guau", "Quesito", "Ladrillador", "Perrito Panzón"],
+        "Originales": ["Koda", "Yuki", "Zuri", "Taro", "Onyx", "Pixel", "Suki", "Indigo", "Cosmo", "Asha"],
+        "Cortos y fáciles de llamar": ["Sol", "Kai", "Noa", "Teo", "Luz", "Leo", "Uma", "Mia", "Bo", "Kim"],
+        "Comida o naturaleza": ["Trufa", "Oliva", "Kiwi", "Canela", "Maple", "Coco", "Nori", "Loto", "Mora", "Jengibre"]
+      }
+    };
+
+    function mezclar(array) {
+      var copia = array.slice();
+      for (var i = copia.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1));
+        [copia[i], copia[j]] = [copia[j], copia[i]];
+      }
+      return copia;
+    }
+
+    function sugerirNombres(especie) {
+      var grupos = nombresPorEspecie[especie];
+      var lista = document.getElementById("lista-sugerencias");
+      var usadosPorGrupo = nombresUtilizados[especie] || (nombresUtilizados[especie] = {});
+      var gruposElegidos = mezclar(Object.keys(grupos)).slice(0, 5);
+
+      lista.replaceChildren();
+      document.getElementById("titulo-sugerencias").textContent = "Ideas de nombres para " + (especie === "Perro" ? "tu perro" : "tu gato");
+      document.getElementById("estado-sugerencias").textContent = "Una mezcla de estilos y nombres de distintas partes del mundo:";
+
+      gruposElegidos.forEach(function(grupo) {
+        var usados = usadosPorGrupo[grupo] || (usadosPorGrupo[grupo] = []);
+        var disponibles = grupos[grupo].filter(function(nombre) {
+          return !usados.includes(nombre);
+        });
+
+        if (disponibles.length === 0) {
+          usados.length = 0;
+          disponibles = grupos[grupo];
+        }
+
+        var nombre = disponibles[Math.floor(Math.random() * disponibles.length)];
+        usados.push(nombre);
+
+        var item = document.createElement("li");
+        item.textContent = nombre + " — " + grupo;
+        lista.appendChild(item);
+      });
+
+      document.getElementById("nuevas-sugerencias").disabled = false;
+    }
+
+    document.getElementById("nuevas-sugerencias").addEventListener("click", function() {
+      if (especieActual) sugerirNombres(especieActual);
+    });
 
     (async() => {
       console.log("Cargando modelo...");
@@ -177,7 +266,11 @@
         } else {
           respuesta = "Perro";
         }
-        document.getElementById("resultado").innerHTML = respuesta;
+        document.getElementById("resultado").textContent = respuesta;
+        if (respuesta !== especieActual) {
+          especieActual = respuesta;
+          sugerirNombres(especieActual);
+        }
 
       }
 
